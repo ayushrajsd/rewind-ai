@@ -140,6 +140,11 @@ body {
   cursor: pointer;
   color: var(--text-muted);
   transition: all .15s;
+  outline: none;
+}
+.tab-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 .tab-btn.active {
   background: var(--surface);
@@ -149,6 +154,7 @@ body {
 
 /* ── Drop zone ───────────────────────────────── */
 .drop-zone {
+  outline: none;
   margin-top: 12px;
   border: 2px dashed var(--border);
   border-radius: var(--radius-sm);
