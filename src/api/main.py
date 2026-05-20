@@ -74,15 +74,28 @@ def ingest_text(request: IngestTextRequest):
 
 @app.post("/api/v1/scripts/upload", response_model=IngestResponse, tags=["Scripts"])
 async def upload_file(
-    file: UploadFile = File(..., description="Plain-text class script file"),
+    file: UploadFile = File(..., description="Class script (.txt, .md, or .docx)"),
     source_name: Optional[str] = Form(None),
 ):
-    """Ingest a class script by uploading a .txt file."""
-    try:
-        content = (await file.read()).decode("utf-8")
-    except UnicodeDecodeError:
-        raise HTTPException(status_code=400, detail="File must be UTF-8 encoded text.")
-    return _ingest(content, source_name or file.filename or "upload")
+    """Ingest a class script by uploading a .txt, .md, or .docx file."""
+    filename = file.filename or "upload"
+    raw = await file.read()
+
+    if filename.lower().endswith(".docx"):
+        try:
+            import io
+            from docx import Document
+            doc = Document(io.BytesIO(raw))
+            content = "\n".join(p.text for p in doc.paragraphs)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Could not read .docx file: {exc}")
+    else:
+        try:
+            content = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise HTTPException(status_code=400, detail="File must be a .txt, .md, or .docx file.")
+
+    return _ingest(content, source_name or filename)
 
 
 def _ingest(content: str, source: str) -> IngestResponse:

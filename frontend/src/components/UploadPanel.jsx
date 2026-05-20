@@ -79,7 +79,7 @@ export default function UploadPanel({ classes, chunkCounts, onIngested }) {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".txt,.md"
+              accept=".txt,.md,.docx"
               onChange={(e) => handleFile(e.target.files[0])}
             />
             {selectedFile ? (
@@ -92,7 +92,7 @@ export default function UploadPanel({ classes, chunkCounts, onIngested }) {
               <>
                 <div className="drop-icon">📂</div>
                 <div className="drop-label">Drag &amp; drop your script here</div>
-                <div className="drop-hint">or click to browse · .txt or .md</div>
+                <div className="drop-hint">or click to browse · .txt, .md, or .docx</div>
               </>
             )}
           </label>
