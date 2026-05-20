@@ -1,14 +1,11 @@
 from __future__ import annotations
 from typing import List, Optional
-import anthropic
-from src.config import ANTHROPIC_API_KEY, GENERATION_MODEL
+from openai import OpenAI
+from src.config import OPENAI_API_KEY, GENERATION_MODEL
 from src.retrieval.vector_store import SearchResult
 
-_client: Optional[anthropic.Anthropic] = None
+_client: Optional[OpenAI] = None
 
-# Minimum cacheable size is 1 024 tokens for Sonnet / 2 048 for Haiku.
-# We mark the system prompt for caching so repeated calls benefit once
-# the prompt is long enough (e.g. after context is prepended).
 _SYSTEM_PROMPT = """You are a helpful teaching assistant for Scaler's live coding classes.
 
 Your role is to help learners revise, recall, and understand concepts taught in class. \
@@ -33,10 +30,10 @@ Format:
 - End with the relevant section reference (e.g., "Covered in Section 3.4 of today's class")."""
 
 
-def _get_client() -> anthropic.Anthropic:
+def _get_client() -> OpenAI:
     global _client
     if _client is None:
-        _client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+        _client = OpenAI(api_key=OPENAI_API_KEY)
     return _client
 
 
@@ -56,7 +53,6 @@ def generate_answer(
             "usage": {},
         }
 
-    # Build context block from retrieved chunks
     excerpts = []
     for i, chunk in enumerate(retrieved_chunks, 1):
         meta = chunk.metadata
@@ -79,17 +75,13 @@ def generate_answer(
     )
 
     client = _get_client()
-    response = client.messages.create(
+    response = client.chat.completions.create(
         model=GENERATION_MODEL,
-        max_tokens=1024,
-        system=[
-            {
-                "type": "text",
-                "text": _SYSTEM_PROMPT,
-                "cache_control": {"type": "ephemeral"},
-            }
+        messages=[
+            {"role": "system", "content": _SYSTEM_PROMPT},
+            {"role": "user", "content": user_message},
         ],
-        messages=[{"role": "user", "content": user_message}],
+        max_tokens=1024,
     )
 
     sources = [
@@ -103,16 +95,13 @@ def generate_answer(
         for chunk in retrieved_chunks
     ]
 
+    usage = response.usage
     return {
-        "answer": response.content[0].text,
+        "answer": response.choices[0].message.content,
         "sources": sources,
         "model": response.model,
         "usage": {
-            "input_tokens": response.usage.input_tokens,
-            "output_tokens": response.usage.output_tokens,
-            "cache_read_input_tokens": getattr(response.usage, "cache_read_input_tokens", 0),
-            "cache_creation_input_tokens": getattr(
-                response.usage, "cache_creation_input_tokens", 0
-            ),
+            "input_tokens": usage.prompt_tokens if usage else 0,
+            "output_tokens": usage.completion_tokens if usage else 0,
         },
     }
