@@ -1,0 +1,18 @@
+.env
+__pycache__/
+*.pyc
+*.pyo
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+
+# Vector store and uploaded scripts are runtime data
+data/vectorstore/*.faiss
+data/vectorstore/*.json
+data/scripts/*
+!data/scripts/.gitkeep
+!data/vectorstore/.gitkeep
