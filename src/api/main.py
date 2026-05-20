@@ -1,6 +1,9 @@
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Optional
 
 from src.api.schemas import (
@@ -146,3 +149,18 @@ def list_scripts():
         classes=store.list_classes(),
         total_chunks=store.total_chunks,
     )
+
+
+# ------------------------------------------------------------------
+# Serve the built React frontend (production mode)
+# Run `npm run build` inside /frontend first.
+# ------------------------------------------------------------------
+_FRONTEND_DIST = Path(__file__).parent.parent.parent / "frontend" / "dist"
+
+if _FRONTEND_DIST.exists():
+    app.mount("/assets", StaticFiles(directory=str(_FRONTEND_DIST / "assets")), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_frontend(full_path: str):
+        index = _FRONTEND_DIST / "index.html"
+        return FileResponse(str(index))

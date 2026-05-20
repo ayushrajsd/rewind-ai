@@ -1,12 +1,12 @@
-# Rewind AI — Class Revision System
+# Rewind — Your live class, on demand
 
-A RAG (Retrieval-Augmented Generation) system that lets Scaler learners ask questions grounded in the exact class script the instructor followed.
+Upload a class script and ask anything — get answers grounded in exactly what the instructor taught.
 
-**Example queries a learner can ask:**
-- "Explain the position relative concept covered in class today"
-- "I did not understand why the discount badge jumped to the corner of the screen"
-- "What is the difference between fixed and sticky positioning?"
-- "Show me the Flexbox centering pattern from class"
+**Example questions learners ask:**
+- "Explain position relative the way it was explained in class"
+- "I didn't get the Flexbox demo — walk me through it"
+- "What's the difference between fixed and sticky positioning?"
+- "Summarise today's class in 3 key points"
 
 ---
 
@@ -16,32 +16,31 @@ A RAG (Retrieval-Augmented Generation) system that lets Scaler learners ask ques
 Class Script (.txt)
        │
        ▼
- Parser  ──► Chunks (subsection-level)
+  Parser  ──► Subsection chunks (with section context)
        │
        ▼
- Embedder (all-MiniLM-L6-v2)
+  Embedder   (all-MiniLM-L6-v2, runs locally)
        │
        ▼
- FAISS Vector Store  ◄──── query embedding
-       │                         ▲
-       │                         │
-       ▼                    Learner Query
- Top-K Relevant Chunks
+  FAISS Vector Store  ◄──── learner query embedding
+       │                            ▲
+       ▼                            │
+  Top-K relevant chunks      React frontend
        │
        ▼
- Claude (claude-haiku-4-5)
+  Claude Haiku (Anthropic API)
        │
        ▼
- Answer grounded in class material
+  Answer grounded in class material + source references
 ```
 
-**Chunking strategy:** each numbered subsection in the script (e.g. `3.4 Absolute — Place Precisely...`) becomes one chunk, prefixed with the class name and section title so every chunk is self-contained for retrieval.
+**Chunking strategy:** each numbered subsection (e.g. `3.4 Absolute...`) becomes one chunk, prefixed with the class name and section title so it's self-contained when retrieved.
 
 ---
 
 ## Quick start
 
-### 1. Install dependencies
+### 1. Install backend dependencies
 
 ```bash
 pip install -r requirements.txt
@@ -51,64 +50,56 @@ pip install -r requirements.txt
 
 ```bash
 cp .env.example .env
-# edit .env and add your ANTHROPIC_API_KEY
+# edit .env → add your ANTHROPIC_API_KEY
 ```
 
-### 3. Ingest a class script
+### 3. Build the frontend
 
 ```bash
-python scripts/ingest_script.py path/to/class4_script.txt
+cd frontend
+npm install
+npm run build
+cd ..
 ```
 
-The script must be a plain-text file structured like a Scaler class script — with a title on the first line and numbered subsections (`1.1 Title`, `2.3 Title`, etc.).
-
-### 4. Ask questions (CLI)
-
-```bash
-# Interactive mode
-python scripts/query_cli.py
-
-# Single question
-python scripts/query_cli.py "Explain position relative in CSS"
-
-# Filter to a specific class
-python scripts/query_cli.py "What is sticky positioning?" --class "Class 4"
-```
-
-### 5. Run the REST API
+### 4. Start the server
 
 ```bash
 uvicorn src.api.main:app --reload --port 8000
 ```
 
-Then visit `http://localhost:8000/docs` for the interactive Swagger UI.
+Open `http://localhost:8000` — the UI is served directly by FastAPI.
+
+> **For frontend development** (hot reload):
+> ```bash
+> # Terminal 1 — backend
+> uvicorn src.api.main:app --reload --port 8000
+>
+> # Terminal 2 — frontend dev server (proxies API calls to :8000)
+> cd frontend && npm run dev
+> ```
+> Then open `http://localhost:5173`
 
 ---
 
-## API reference
+## Using the web UI
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | Health check + stats |
-| POST | `/api/v1/scripts/ingest` | Ingest script via JSON body |
-| POST | `/api/v1/scripts/upload` | Ingest script via file upload |
-| GET | `/api/v1/scripts` | List all ingested classes |
-| POST | `/api/v1/query` | Ask a question |
+1. **Add a class script** — drag & drop a `.txt` file or paste the script text
+2. **Pick a nudge** — click a suggestion chip to see what you can ask
+3. **Type your own question** — be specific: "Explain the discount-badge absolute positioning example"
+4. **See sources** — expand the sources panel to see exactly which section of the script the answer came from
 
-### Ingest via JSON body
+---
 
-```bash
-curl -X POST http://localhost:8000/api/v1/scripts/ingest \
-  -H "Content-Type: application/json" \
-  -d '{"content": "<full script text>", "source_name": "class4"}'
-```
-
-### Ask a question
+## CLI tools (optional)
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/query \
-  -H "Content-Type: application/json" \
-  -d '{"query": "Explain position relative", "class_filter": "Class 4", "top_k": 5}'
+# Ingest without the web UI
+python scripts/ingest_script.py path/to/class4.txt
+
+# Interactive question loop in the terminal
+python scripts/query_cli.py
+python scripts/query_cli.py "Explain position sticky" --class "Class 4"
 ```
 
 ---
@@ -117,24 +108,34 @@ curl -X POST http://localhost:8000/api/v1/query \
 
 ```
 rewind-ai/
-├── src/
-│   ├── config.py                  # Env vars and paths
+├── frontend/               React + Vite web app
+│   ├── src/
+│   │   ├── App.jsx
+│   │   ├── api.js          API client (fetch wrappers)
+│   │   └── components/
+│   │       ├── Header.jsx
+│   │       ├── UploadPanel.jsx
+│   │       └── QueryPanel.jsx
+│   └── dist/               Built output (served by FastAPI)
+│
+├── src/                    Python backend
+│   ├── api/main.py         FastAPI app + static file serving
 │   ├── ingestion/
-│   │   ├── parser.py              # Split script → Chunks
-│   │   └── embedder.py            # sentence-transformers embeddings
+│   │   ├── parser.py       Script → subsection chunks
+│   │   └── embedder.py     sentence-transformers embeddings
 │   ├── retrieval/
-│   │   └── vector_store.py        # FAISS index + metadata
-│   ├── generation/
-│   │   └── generator.py           # Claude API with prompt caching
-│   └── api/
-│       ├── main.py                # FastAPI app
-│       └── schemas.py             # Pydantic models
+│   │   └── vector_store.py FAISS index + JSON metadata
+│   └── generation/
+│       └── generator.py    Claude API with prompt caching
+│
 ├── scripts/
-│   ├── ingest_script.py           # CLI: ingest a script file
-│   └── query_cli.py               # CLI: ask questions interactively
+│   ├── ingest_script.py    CLI: ingest a script file
+│   └── query_cli.py        CLI: interactive question loop
+│
 ├── data/
-│   ├── scripts/                   # Store raw script files here (gitignored)
-│   └── vectorstore/               # FAISS index + metadata JSON (gitignored)
+│   ├── scripts/            Raw script files (gitignored)
+│   └── vectorstore/        FAISS index + metadata (gitignored)
+│
 ├── requirements.txt
 └── .env.example
 ```
@@ -144,26 +145,22 @@ rewind-ai/
 ## Configuration
 
 | Variable | Default | Description |
-|----------|---------|-------------|
+|---|---|---|
 | `ANTHROPIC_API_KEY` | — | Required |
-| `GENERATION_MODEL` | `claude-haiku-4-5-20251001` | Claude model for answers |
-| `EMBEDDING_MODEL` | `all-MiniLM-L6-v2` | Sentence-transformers model |
-| `TOP_K` | `5` | Chunks retrieved per query |
+| `GENERATION_MODEL` | `claude-haiku-4-5-20251001` | Swap to `claude-sonnet-4-6` for better quality |
+| `EMBEDDING_MODEL` | `all-MiniLM-L6-v2` | Local embedding model |
+| `TOP_K` | `5` | Script chunks retrieved per query |
 | `MIN_SCORE` | `0.25` | Minimum cosine similarity to include a chunk |
 
-> **Changing the embedding model** requires deleting `data/vectorstore/` and re-ingesting all scripts, since the vector dimensions will change.
+> Changing `EMBEDDING_MODEL` requires deleting `data/vectorstore/` and re-ingesting all scripts.
 
 ---
 
-## Adding a new class script
+## Script format
 
-1. Save the script as a `.txt` file (UTF-8)
-2. Make sure it has a title on line 1 and numbered subsections (e.g. `2.3 Inline Elements`)
-3. Run `python scripts/ingest_script.py path/to/file.txt`
-4. Duplicate chunks are automatically skipped on re-ingest
+The parser expects a plain-text script with:
+- A title on the first non-empty line (e.g. `Class 4 - Layout Systems`)
+- Section headers like `Section 3 - Positioning`
+- Numbered subsections like `3.4 Absolute - Place Precisely Inside a Container`
 
----
-
-## Cost note
-
-Answers use **Claude Haiku** by default — fast and very cost-effective (~$0.25 / 1M input tokens). The system prompt is marked for **prompt caching** so repeated queries share the cached prompt and incur lower token costs. Upgrade to `claude-sonnet-4-6` via the `GENERATION_MODEL` env var for higher-quality answers.
+Each subsection becomes one retrieval chunk. Everything else (code blocks, MCQs, instructor notes) is included in the chunk content.
